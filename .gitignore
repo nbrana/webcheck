@@ -11,6 +11,13 @@ wheels/
 
 # webcheck output
 out/
+out-shots/
+out-shots-retry*/
+
+# local input data
+hosts.csv
+hosts.txt
+*.xlsx
 
 # git worktrees
 .worktrees/

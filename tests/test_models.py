@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 from pathlib import Path
 
-from webcheck.models import Capture, Pair, read_results, write_results
+from webcheck.models import Capture, Pair, read_results, write_results, write_results_csv
 
 _PHASH = "0123456789abcdef"
 
@@ -100,3 +100,17 @@ def test_read_results_legacy_json_without_signal_fields(tmp_path: Path) -> None:
     assert host.generator is None
     assert host.headings == []
     assert host.text_excerpt is None
+
+
+def test_write_results_csv_flat_view(tmp_path: Path) -> None:
+    pair = _pair(verdict="same")
+    pair.reasons = ["screenshots look alike (phash distance 0)"]
+    path = write_results_csv([pair], tmp_path)
+    rows = path.read_text().splitlines()
+    assert rows[0].startswith("hostname,ip,verdict,score")
+    assert rows[1] == (
+        "example.com,93.184.216.34,same,0,"
+        "200,,Example Domain,https://example.com/,"
+        "200,,Example Domain,https://93.184.216.34/,"
+        "screenshots look alike (phash distance 0),"
+    )

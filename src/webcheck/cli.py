@@ -11,7 +11,7 @@ from .capture import capture_all
 from .compare import classify, classify_all
 from .iis import iis_signals
 from .inputs import InputError, parse_hostnames, parse_hosts
-from .models import Pair, read_results, write_results
+from .models import Pair, read_results, write_results, write_results_csv
 from .report import build_report
 from .shots import build_shots_report, read_shots, shoot_all, write_shots
 
@@ -74,6 +74,9 @@ def _run_report(args) -> int:
     write_results(pairs, args.out)
     report = build_report(pairs, args.out)
     print(f"Report: {report}", file=sys.stderr)
+    if args.csv:
+        csv_path = write_results_csv(pairs, args.out)
+        print(f"CSV: {csv_path}", file=sys.stderr)
     return 0
 
 
@@ -128,6 +131,7 @@ def build_parser() -> argparse.ArgumentParser:
 
     rep = sub.add_parser("report", help="rebuild the HTML report from an existing results.json")
     rep.add_argument("-o", "--out", type=Path, default=Path("out"), help="output directory")
+    rep.add_argument("--csv", action="store_true", help="also write results.csv")
     rep.set_defaults(func=_run_report)
 
     sh = sub.add_parser("shots", help="screenshot hostnames only (no IPs) and flag IIS servers")

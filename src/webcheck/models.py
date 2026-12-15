@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import csv
 import json
 from dataclasses import dataclass, asdict, field
 from pathlib import Path
@@ -74,6 +75,29 @@ def write_results(pairs: list[Pair], out_dir: Path) -> Path:
     path = out_dir / "results.json"
     payload = {"pairs": [p.to_dict() for p in pairs]}
     path.write_text(json.dumps(payload, indent=2))
+    return path
+
+
+def write_results_csv(pairs: list[Pair], out_dir: Path) -> Path:
+    """Flat, spreadsheet-friendly view of the same verdicts."""
+    path = out_dir / "results.csv"
+    with path.open("w", newline="", encoding="utf-8") as fh:
+        w = csv.writer(fh)
+        w.writerow([
+            "hostname", "ip", "verdict", "score",
+            "hostname_status", "hostname_server", "hostname_title", "hostname_final_url",
+            "ip_status", "ip_server", "ip_title", "ip_final_url",
+            "reasons", "errors",
+        ])
+        for p in pairs:
+            h, i = p.by_hostname, p.by_ip
+            w.writerow([
+                p.hostname, p.ip, p.verdict, p.score,
+                h.status, h.server, h.title, h.final_url,
+                i.status, i.server, i.title, i.final_url,
+                "; ".join(p.reasons),
+                "; ".join(e for e in (h.error, i.error) if e),
+            ])
     return path
 
 

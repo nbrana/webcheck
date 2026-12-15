@@ -55,6 +55,8 @@ uv run webcheck shots hosts.txt -o out-shots/   # hostnames only, flags IIS
 
 `capture` flags: `-c/--concurrency` (default 4), `-t/--timeout` seconds per page (default 20), `--no-report`.
 
+`report` flags: `--csv` also writes a flat `results.csv` (spreadsheet-friendly) alongside the HTML.
+
 The `webcheck` entry point maps to `webcheck:main`, so `main()` must stay re-exported from `src/webcheck/__init__.py` if it moves.
 
 Output directory is a unit — `report.html` links `shots/*.png` relatively. Move or archive the whole directory, never the HTML alone.

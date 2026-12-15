@@ -83,6 +83,7 @@ _CSS = """
 body{margin:0;font:14px/1.5 system-ui,sans-serif;background:#f6f7f9;color:#14171a}
 header{padding:20px 28px;border-bottom:1px solid #dfe3e8}
 .f{padding:10px 28px;position:sticky;top:0;background:#f6f7f9;border-bottom:1px solid #dfe3e8}
+.f input[type="search"]{font:inherit;padding:4px 12px;border:1px solid #dfe3e8;border-radius:999px;margin-left:8px;min-width:200px}
 main{display:grid;grid-template-columns:repeat(auto-fill,minmax(340px,1fr));gap:16px;padding:20px 28px}
 .c{background:#fff;border:1px solid #dfe3e8;border-radius:8px;overflow:hidden}
 .c img{width:100%;display:block;border-bottom:1px solid #dfe3e8}
@@ -114,11 +115,12 @@ def build_shots_report(results: list[tuple[str, Capture]], out_dir: Path) -> Pat
 <body><header><h1>webcheck shots</h1><div class="m">{len(results)} hosts · {n_ok} rendered · {n_iis} IIS</div></header>
 <div class="f"><label><input type="checkbox" id="only"> IIS only</label>
 <label><input type="checkbox" id="live"> rendered only</label>
-</div>
+<input type="search" id="search" placeholder="find a host" autocomplete="off"></div>
 <main>{''.join(cards)}</main>
 <script>
-const f=()=>{{const i=only.checked,l=live.checked;document.querySelectorAll('.c').forEach(c=>c.classList.toggle('hide',(i&&c.dataset.iis!=='1')||(l&&c.dataset.ok!=='1')))}};
+const f=()=>{{const i=only.checked,l=live.checked,q=(document.getElementById('search').value||'').trim().toLowerCase();document.querySelectorAll('.c').forEach(c=>c.classList.toggle('hide',(i&&c.dataset.iis!=='1')||(l&&c.dataset.ok!=='1')||(q&&!c.dataset.host.includes(q))))}};
 only.onchange=live.onchange=f;
+document.getElementById('search').oninput=f;
 </script></body></html>"""
     path = out_dir / "shots.html"
     path.write_text(page)

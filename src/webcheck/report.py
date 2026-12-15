@@ -37,6 +37,8 @@ h1 { margin: 0 0 4px; font-size: 20px; letter-spacing: -0.01em; }
 .filters button { font: inherit; cursor: pointer; padding: 5px 12px; border-radius: 999px;
   border: 1px solid var(--line); background: var(--panel); color: var(--ink); }
 .filters button[aria-pressed="true"] { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.filters input[type="search"] { font: inherit; padding: 5px 14px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--panel); color: var(--ink); min-width: 240px; }
 main { padding: 20px 28px 60px; display: flex; flex-direction: column; gap: 18px; }
 .pair { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
 .pair > summary { cursor: pointer; padding: 12px 16px; display: flex; gap: 12px;
@@ -67,13 +69,21 @@ main { padding: 20px 28px 60px; display: flex; flex-direction: column; gap: 18px
 
 _JS = """
 const buttons = document.querySelectorAll('.filters button');
-buttons.forEach(btn => btn.addEventListener('click', () => {
-  const want = btn.dataset.filter;
-  buttons.forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
+const search = document.querySelector('.filters input[type="search"]');
+function apply() {
+  const active = [...buttons].find(b => b.getAttribute('aria-pressed') === 'true');
+  const want = active ? active.dataset.filter : 'all';
+  const q = (search && search.value || '').trim().toLowerCase();
   document.querySelectorAll('.pair').forEach(el => {
-    el.hidden = want !== 'all' && el.dataset.verdict !== want;
+    const verdictOk = want === 'all' || el.dataset.verdict === want;
+    el.hidden = !(verdictOk && (!q || el.dataset.host.includes(q)));
   });
+}
+buttons.forEach(btn => btn.addEventListener('click', () => {
+  buttons.forEach(b => b.setAttribute('aria-pressed', String(b === btn)));
+  apply();
 }));
+if (search) search.addEventListener('input', apply);
 """
 
 
@@ -111,7 +121,7 @@ def _pair_block(pair: Pair) -> str:
     )
     # Pairs worth a look start expanded; the quiet ones stay folded away.
     open_attr = " open" if pair.verdict in ("differs", "cert-err", "exposed") else ""
-    return f"""<details class="pair" data-verdict="{_esc(pair.verdict)}"{open_attr}>
+    return f"""<details class="pair" data-verdict="{_esc(pair.verdict)}" data-host="{_esc(pair.hostname)} {_esc(pair.ip)}"{open_attr}>
   <summary>
     <span class="tag {_esc(pair.verdict)}">{_esc(pair.verdict)}</span>
     <span class="host">{_esc(pair.hostname)}</span>
@@ -137,6 +147,7 @@ def build_report(pairs: list[Pair], out_dir: Path) -> Path:
         for v in order
         if counts.get(v)
     ]
+    filters.append('<input type="search" placeholder="find a host or IP" autocomplete="off">')
 
     body = "".join(_pair_block(p) for p in pairs) or (
         '<p class="empty">No results. Run a capture first.</p>'
