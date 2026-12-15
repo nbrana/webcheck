@@ -106,10 +106,15 @@ async def _render(context, url: str, via: str, shot_path: Path, timeout_ms: int)
 
         if response is not None:
             cap.status = response.status
-            try:
-                cap.server = await response.header_value("server")
-            except PlaywrightError:
-                cap.server = None
+            for attr, header in (
+                ("server", "server"),
+                ("powered_by", "x-powered-by"),
+                ("aspnet_version", "x-aspnet-version"),
+            ):
+                try:
+                    setattr(cap, attr, await response.header_value(header))
+                except PlaywrightError:
+                    setattr(cap, attr, None)
         cap.final_url = page.url
         cap.title = (await page.title()) or None
         cap.redirects = redirects
@@ -145,31 +150,36 @@ async def _note_redirect(response, redirects: list[str]) -> None:
         pass
 
 
+async def visit_url(browser, url: str, via: str, shot: Path, timeout_ms: int) -> Capture:
+    """Two-pass TLS render: strict first, lenient retry only on a cert error."""
+    # Strict pass first so a genuine cert problem is recorded as such.
+    strict = await browser.new_context(viewport=VIEWPORT, ignore_https_errors=False)
+    try:
+        cap = await _render(strict, url, via, shot, timeout_ms)
+    finally:
+        await strict.close()
+
+    if cap.ok or not cap.tls_error:
+        return cap
+
+    # Cert was bad, but we still want to see the page behind it.
+    lenient = await browser.new_context(viewport=VIEWPORT, ignore_https_errors=True)
+    try:
+        retry = await _render(lenient, url, via, shot, timeout_ms)
+    finally:
+        await lenient.close()
+    retry.tls_error = True
+    if retry.error is None:
+        retry.error = cap.error
+    return retry
+
+
 async def _capture_one(browser, target: Target, out_dir: Path, timeout_ms: int) -> Pair:
     shots = out_dir / "shots"
 
     async def visit(url: str, via: str) -> Capture:
         shot = shots / f"{target.slug}__{via}.png"
-        # Strict pass first so a genuine cert problem is recorded as such.
-        strict = await browser.new_context(viewport=VIEWPORT, ignore_https_errors=False)
-        try:
-            cap = await _render(strict, url, via, shot, timeout_ms)
-        finally:
-            await strict.close()
-
-        if cap.ok or not cap.tls_error:
-            return cap
-
-        # Cert was bad, but we still want to see the page behind it.
-        lenient = await browser.new_context(viewport=VIEWPORT, ignore_https_errors=True)
-        try:
-            retry = await _render(lenient, url, via, shot, timeout_ms)
-        finally:
-            await lenient.close()
-        retry.tls_error = True
-        if retry.error is None:
-            retry.error = cap.error
-        return retry
+        return await visit_url(browser, url, via, shot, timeout_ms)
 
     by_hostname = await visit(f"https://{target.hostname}/", "hostname")
     by_ip = await visit(f"https://{target.ip}/", "ip")

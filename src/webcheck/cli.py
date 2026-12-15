@@ -9,9 +9,11 @@ from pathlib import Path
 
 from .capture import capture_all
 from .compare import classify, classify_all
-from .inputs import InputError, parse_hosts
+from .iis import iis_signals
+from .inputs import InputError, parse_hostnames, parse_hosts
 from .models import Pair, read_results, write_results
 from .report import build_report
+from .shots import build_shots_report, read_shots, shoot_all, write_shots
 
 _MARK = {
     "differs": "DIFFERS ",
@@ -75,6 +77,40 @@ def _run_report(args) -> int:
     return 0
 
 
+def _shot_progress(host: str, cap) -> None:
+    mark = "IIS     " if iis_signals(cap) else ("ok      " if cap.ok else "down    ")
+    print(f"  {mark}  {host}", file=sys.stderr)
+
+
+def _run_shots(args) -> int:
+    if args.rebuild:
+        try:
+            results = read_shots(args.out)
+        except (OSError, KeyError, ValueError) as exc:
+            print(f"error: cannot read {args.out}/shots.json: {exc}", file=sys.stderr)
+            return 2
+    else:
+        if args.hosts is None:
+            print("error: hosts file required unless --rebuild", file=sys.stderr)
+            return 2
+        try:
+            hosts = parse_hostnames(args.hosts)
+        except (InputError, OSError) as exc:
+            print(f"error: {exc}", file=sys.stderr)
+            return 2
+        print(f"Screenshotting {len(hosts)} host(s) -> {args.out}", file=sys.stderr)
+        results = asyncio.run(
+            shoot_all(hosts, args.out, concurrency=args.concurrency,
+                      timeout_ms=args.timeout * 1000, on_done=_shot_progress)
+        )
+    write_shots(results, args.out)
+    report = build_shots_report(results, args.out)
+    n_iis = sum(1 for _, c in results if iis_signals(c))
+    print(f"\nReport: {report}\nIIS list: {args.out / 'iis.csv'}", file=sys.stderr)
+    print(f"{n_iis} of {len(results)} host(s) look like IIS.", file=sys.stderr)
+    return 0
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(
         prog="webcheck",
@@ -93,6 +129,14 @@ def build_parser() -> argparse.ArgumentParser:
     rep = sub.add_parser("report", help="rebuild the HTML report from an existing results.json")
     rep.add_argument("-o", "--out", type=Path, default=Path("out"), help="output directory")
     rep.set_defaults(func=_run_report)
+
+    sh = sub.add_parser("shots", help="screenshot hostnames only (no IPs) and flag IIS servers")
+    sh.add_argument("hosts", type=Path, nargs="?", help="file of hostnames, one per line")
+    sh.add_argument("-o", "--out", type=Path, default=Path("out-shots"), help="output directory")
+    sh.add_argument("-c", "--concurrency", type=int, default=4, help="parallel hosts")
+    sh.add_argument("-t", "--timeout", type=int, default=20, help="per-page timeout, seconds")
+    sh.add_argument("--rebuild", action="store_true", help="rebuild iis.csv + HTML from shots.json")
+    sh.set_defaults(func=_run_shots)
 
     return parser
 

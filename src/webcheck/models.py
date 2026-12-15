@@ -33,6 +33,8 @@ class Capture:
     final_url: str | None = None
     title: str | None = None
     server: str | None = None
+    powered_by: str | None = None  # X-Powered-By
+    aspnet_version: str | None = None  # X-AspNet-Version
     redirects: list[str] = field(default_factory=list)
     screenshot: str | None = None  # path relative to the output dir
     phash: str | None = None

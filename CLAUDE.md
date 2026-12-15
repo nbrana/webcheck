@@ -23,6 +23,10 @@ That second point is why captures are always taken in *pairs* and reviewed side 
 - **`compare.py`** — turns a `Pair` into a verdict (`differs` / `exposed` / `cert-err` / `unreachable` / `same`), a human-readable `reasons` list, and a `score` used purely for sort order.
 - **`report.py`** — one HTML page, no build step, no external assets.
 
+### Hostname-only mode (`webcheck shots`)
+
+A deliberate exception to the pairing rule, for when there are no IPs and the question is narrower (e.g. "which of these are IIS?"). `shots.py` renders each hostname once, https then http fallback, reusing `capture.visit_url`. `iis.py` is a pure fingerprint over a `Capture` (Server / X-Powered-By / X-AspNet-Version headers, default-page title, IIS/ASP.NET error page text). Output: `shots.json`, `iis.csv`, `shots.html` in its own directory; `--rebuild` re-derives them without the network.
+
 ### The two-pass TLS trick
 
 `capture.py` visits each URL first with `ignore_https_errors=False`. If that fails with a cert error it retries in a lenient context and keeps `tls_error=True`. This exists because the two facts are independent and both matter: *the certificate is invalid* and *here is the page behind it*. A single lenient pass would silently discard the first; a single strict pass would discard the second. Don't collapse it back into one pass.
@@ -46,6 +50,7 @@ uv sync                          # create/refresh .venv from pyproject + lock
 uv run playwright install chromium   # one-time; browser lives in ~/.cache/ms-playwright
 uv run webcheck capture hosts.csv -o out/
 uv run webcheck report -o out/   # rebuild HTML from existing results.json
+uv run webcheck shots hosts.txt -o out-shots/   # hostnames only, flags IIS
 ```
 
 `capture` flags: `-c/--concurrency` (default 4), `-t/--timeout` seconds per page (default 20), `--no-report`.
